@@ -1,3 +1,11 @@
+# To run again, on claude:
+
+git clone https://github.com/ImKronk/KaizenWorkshop.git
+cd KaizenWorkshop
+npm install
+start.bat
+
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
