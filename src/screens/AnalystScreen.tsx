@@ -1,33 +1,19 @@
-// ============================================================
-// ANALYST SCREEN — Matches diagram:
-// CONFIRM ANGLE? → YES / NO → ADJUST ANGLE
-// Analyst validates or adjusts the System's calculated angle.
-// When confirmed, angle is displayed to Shooter → cycle ends.
-// ============================================================
-
 import { useState, useEffect } from 'react';
 import { useStore } from '../store/useStore';
-import { RoleHeader } from '../components/RoleHeader';
-import { StatusBadge } from '../components/StatusBadge';
-import { MetricCard } from '../components/MetricCard';
-import { ActionButton } from '../components/ActionButton';
-import { LiveTimer } from '../components/LiveTimer';
 import { TIME_TARGETS } from '../types';
 
 export function AnalystScreen() {
   const {
-    workflow, shots, currentTarget, hitRate, avgCycleTime,
+    workflow, currentTarget,
     analystConfirmAngle, analystAdjustAngle, startFirstCycle, cycleCount,
   } = useStore();
 
-  const target = currentTarget();
   const w = workflow;
+  const target = currentTarget();
 
-  // Manual angle adjustment state
   const [adjustedAngle, setAdjustedAngle] = useState<number>(45);
   const [showAdjust, setShowAdjust] = useState(false);
 
-  // Sync adjustment slider with system suggestion
   useEffect(() => {
     if (w.systemSuggestedAngle !== null) {
       setAdjustedAngle(w.systemSuggestedAngle);
@@ -37,229 +23,171 @@ export function AnalystScreen() {
 
   const isIdle = w.cyclePhase === 'idle';
   const isSessionComplete = w.cyclePhase === 'session_complete';
-  const recentShots = shots.slice(-8);
+  const isConfirming = w.analystState === 'confirming_angle';
+  const isConfirmed = w.analystState === 'confirmed';
+  const isWaiting = w.analystState === 'waiting' && !isIdle && !isSessionComplete;
+
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!w.analystStartTime) { setElapsed(0); return; }
+    const iv = setInterval(() => setElapsed((Date.now() - w.analystStartTime!) / 1000), 100);
+    return () => clearInterval(iv);
+  }, [w.analystStartTime]);
+
+  const isOver = elapsed > TIME_TARGETS.analyst;
 
   return (
-    <div className="flex flex-col gap-4 p-4 max-w-4xl mx-auto w-full fade-in">
-      <RoleHeader role="Analyst" icon="🧠" subtitle="Confirm or adjust system-calculated angle" />
-
-      {/* Top KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <MetricCard label="Target" value={target.name} />
-        <MetricCard label="Cycle" value={`#${cycleCount}`} />
-        <MetricCard label="Hit Rate" value={`${hitRate()}%`} accent={hitRate() >= 60 ? 'success' : 'warning'} />
-        <MetricCard
-          label="Avg Cycle"
-          value={(avgCycleTime() / 1000).toFixed(1)}
-          unit="s"
-          accent={avgCycleTime() / 1000 <= TIME_TARGETS.cycleTime ? 'success' : 'warning'}
-        />
-      </div>
-
-      {/* Role states — see what everyone is doing */}
-      <div className="flex flex-wrap gap-2">
-        <StatusBadge variant={
-          w.shooterState === 'thrown' ? 'done' :
-          w.shooterState === 'ready_to_throw' ? 'active' :
-          w.shooterState === 'waiting_angle' || w.shooterState === 'waiting_ball' ? 'waiting' : 'ready'
-        }>
-          Shooter: {w.shooterState.replace(/_/g, ' ')}
-        </StatusBadge>
-        <StatusBadge variant={
-          w.measurerState === 'confirmed' ? 'done' :
-          w.measurerState === 'confirming_hit' || w.measurerState === 'adjusting' ? 'active' : 'waiting'
-        }>
-          Measurer: {w.measurerState}
-        </StatusBadge>
-        <StatusBadge variant={
-          w.fetcherState === 'delivered' ? 'done' :
-          w.fetcherState === 'fetching' ? 'active' : 'waiting'
-        }>
-          Fetcher: {w.fetcherState}
-        </StatusBadge>
-        <StatusBadge variant={
-          w.systemState === 'angle_ready' ? 'done' :
-          w.systemState === 'idle' ? 'waiting' : 'active'
-        }>
-          System: {w.systemState.replace(/_/g, ' ')}
-        </StatusBadge>
-      </div>
-
-      {/* Main action area */}
-      <div className="bg-surface rounded-2xl p-5 space-y-4">
-
-        {/* SESSION COMPLETE — All targets hit */}
-        {isSessionComplete && (
-          <div className="text-center py-8 space-y-4 fade-in">
-            <p className="text-5xl">🏆</p>
-            <h2 className="text-3xl font-black text-success">ALL TARGETS COMPLETE</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
-              <MetricCard label="Total Shots" value={shots.length} />
-              <MetricCard label="Hit Rate" value={`${hitRate()}%`} accent="success" />
-              <MetricCard
-                label="Avg Cycle Time"
-                value={(avgCycleTime() / 1000).toFixed(1)}
-                unit="s"
-                accent={avgCycleTime() / 1000 <= 6 ? 'success' : 'warning'}
-              />
-              <MetricCard label="Cycles" value={cycleCount} />
-            </div>
-            <ActionButton onClick={() => useStore.getState().resetSession()} variant="primary" size="lg">
-              RESET &amp; START NEW SESSION
-            </ActionButton>
-          </div>
-        )}
-
-        {/* IDLE — Start first cycle */}
-        {isIdle && (
-          <div className="text-center py-6">
-            <ActionButton onClick={startFirstCycle} variant="success" size="xl">
-              {cycleCount === 0 ? 'START FIRST CYCLE' : 'START NEW CYCLE'}
-            </ActionButton>
-          </div>
-        )}
-
-        {/* Waiting for system/measurer to finish */}
-        {w.analystState === 'waiting' && !isIdle && !isSessionComplete && (
-          <div className="text-center py-8">
-            <p className="text-text-dim text-lg">
-              {w.cyclePhase === 'shooter_loading' ? 'Shooter preparing...' :
-               w.cyclePhase === 'thrown' ? 'System detecting hit...' :
-               w.cyclePhase === 'measurer_confirm' ? 'Measurer confirming hit...' :
-               'Processing...'}
+    <div className="flex flex-col h-full bg-white text-gray-900 border-2 border-black rounded-2xl overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b-2 border-black">
+        <div className="flex items-center gap-2">
+          <span className="text-xl">🧠</span>
+          <div>
+            <p className="font-black text-base text-gray-900">Analyst</p>
+            <p className="text-gray-600 text-xs font-medium">
+              {isSessionComplete ? 'Session complete' :
+               isIdle ? 'Ready to start' :
+               isWaiting ? (
+                 w.cyclePhase === 'shooter_loading' || w.cyclePhase === 'waiting_fetcher' ? 'Shooter preparing...' :
+                 w.cyclePhase === 'thrown' ? 'Detecting hit...' :
+                 'Measurer confirming...'
+               ) :
+               isConfirming ? 'Confirm angle?' :
+               isConfirmed ? `Angle ${w.currentAngle}° sent` : ''}
             </p>
-            <div className="mt-3">
-              <LiveTimer startTime={w.cycleStartTime} label="Cycle" />
-            </div>
+          </div>
+        </div>
+        <span className={`text-lg font-black tabular-nums ${isOver ? 'text-red-600' : 'text-gray-800'}`}>
+          {isConfirming ? `${elapsed.toFixed(1)}s` : ''}
+        </span>
+      </div>
+
+      {/* Centre info */}
+      <div className="flex items-center justify-center flex-1 px-4 py-3">
+        {isSessionComplete && (
+          <div className="text-center">
+            <p className="text-4xl">🏆</p>
+            <p className="text-green-700 text-xl font-black mt-1">ALL TARGETS DONE</p>
           </div>
         )}
-
-        {/* CONFIRM ANGLE? — The core Analyst decision */}
-        {w.analystState === 'confirming_angle' && (
-          <div className="fade-in space-y-4">
-            {/* Hit/miss result from Measurer */}
-            <div className={`text-center py-3 rounded-xl text-xl font-bold ${
-              w.measurerConfirmedHit ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'
+        {(isIdle || isWaiting) && !isSessionComplete && (
+          <p className="text-gray-400 text-sm font-semibold">
+            {isIdle ? 'Press Start to begin' : 'Waiting...'}
+          </p>
+        )}
+        {isConfirmed && !isSessionComplete && (
+          <div className="text-center">
+            <p className="text-gray-500 text-xs font-bold uppercase tracking-widest">Sent</p>
+            <p className="text-6xl font-black tabular-nums text-green-700 leading-none">{w.currentAngle}°</p>
+            <p className="text-gray-500 text-xs font-semibold mt-1">→ Shooter</p>
+          </div>
+        )}
+        {isConfirming && (
+          <div className="text-center w-full">
+            <div className={`inline-block px-3 py-1 rounded-lg text-xs font-black mb-2 border-2 ${
+              w.measurerConfirmedHit
+                ? 'bg-green-100 text-green-800 border-green-600'
+                : 'bg-red-100 text-red-800 border-red-600'
             }`}>
-              {w.measurerConfirmedHit ? '✓ HIT — Target advancing' : '✗ MISS — Same target, adjusting angle'}
-            </div>
-
-            {/* System suggested angle */}
-            <div className="text-center">
-              <p className="text-text-dim text-sm uppercase tracking-wider">System Calculated Angle</p>
-              <p className="text-6xl font-black tabular-nums text-primary mt-1">
-                {w.systemSuggestedAngle}°
-              </p>
-              <p className="text-text-dim text-sm mt-1">
-                For target: {target.name} ({target.distance} cm)
-              </p>
+              {w.measurerConfirmedHit ? '✓ HIT' : '✗ MISS'}
             </div>
 
             {!showAdjust ? (
-              /* CONFIRM ANGLE? → YES / NO */
-              <div className="space-y-3">
-                <ActionButton onClick={analystConfirmAngle} variant="success" size="xl" pulse>
-                  ✓ CONFIRM ANGLE {w.systemSuggestedAngle}° → SEND TO SHOOTER
-                </ActionButton>
-                <button
-                  onClick={() => setShowAdjust(true)}
-                  className="w-full py-3 text-warning hover:text-amber-400 text-lg font-semibold
-                           bg-warning/10 hover:bg-warning/20 rounded-xl transition-colors cursor-pointer"
-                >
-                  ✎ ADJUST ANGLE
-                </button>
+              <div>
+                <p className="text-gray-500 text-xs font-bold uppercase tracking-widest">System Angle</p>
+                <p className="text-6xl font-black tabular-nums text-blue-700 leading-none">{w.systemSuggestedAngle}°</p>
+                <p className="text-gray-500 text-xs font-semibold mt-1">{target.name} · {target.distance} cm</p>
               </div>
             ) : (
-              /* ADJUST ANGLE — manual fine-tuning */
-              <div className="space-y-3 fade-in">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setAdjustedAngle(Math.max(15, adjustedAngle - 5))}
-                    className="bg-surface-2 hover:bg-surface-3 rounded-xl w-14 h-14 text-2xl font-bold transition-colors cursor-pointer"
-                  >−5</button>
-                  <button
-                    onClick={() => setAdjustedAngle(Math.max(15, adjustedAngle - 1))}
-                    className="bg-surface-2 hover:bg-surface-3 rounded-xl w-14 h-14 text-xl font-bold transition-colors cursor-pointer"
-                  >−1</button>
-                  <div className="flex-1 text-center">
-                    <p className="text-5xl font-bold tabular-nums">{adjustedAngle}°</p>
-                    <p className="text-text-dim text-xs">Adjusted angle</p>
-                  </div>
-                  <button
-                    onClick={() => setAdjustedAngle(Math.min(85, adjustedAngle + 1))}
-                    className="bg-surface-2 hover:bg-surface-3 rounded-xl w-14 h-14 text-xl font-bold transition-colors cursor-pointer"
-                  >+1</button>
-                  <button
-                    onClick={() => setAdjustedAngle(Math.min(85, adjustedAngle + 5))}
-                    className="bg-surface-2 hover:bg-surface-3 rounded-xl w-14 h-14 text-2xl font-bold transition-colors cursor-pointer"
-                  >+5</button>
+              <div>
+                <p className="text-gray-500 text-xs font-bold uppercase tracking-widest mb-2">Adjust Angle</p>
+                <div className="flex items-center justify-center gap-1.5">
+                  <button onClick={() => setAdjustedAngle(Math.max(15, adjustedAngle - 5))}
+                    className="bg-gray-200 hover:bg-gray-300 border-2 border-gray-400 rounded-lg w-9 h-9 font-black text-xs cursor-pointer text-gray-800">−5</button>
+                  <button onClick={() => setAdjustedAngle(Math.max(15, adjustedAngle - 1))}
+                    className="bg-gray-200 hover:bg-gray-300 border-2 border-gray-400 rounded-lg w-9 h-9 font-black text-xs cursor-pointer text-gray-800">−1</button>
+                  <p className="text-4xl font-black tabular-nums text-orange-600 w-20 text-center">{adjustedAngle}°</p>
+                  <button onClick={() => setAdjustedAngle(Math.min(85, adjustedAngle + 1))}
+                    className="bg-gray-200 hover:bg-gray-300 border-2 border-gray-400 rounded-lg w-9 h-9 font-black text-xs cursor-pointer text-gray-800">+1</button>
+                  <button onClick={() => setAdjustedAngle(Math.min(85, adjustedAngle + 5))}
+                    className="bg-gray-200 hover:bg-gray-300 border-2 border-gray-400 rounded-lg w-9 h-9 font-black text-xs cursor-pointer text-gray-800">+5</button>
                 </div>
-                <ActionButton onClick={() => analystAdjustAngle(adjustedAngle)} variant="warning" size="xl">
-                  SEND ADJUSTED {adjustedAngle}° → SHOOTER
-                </ActionButton>
-                <button
-                  onClick={() => setShowAdjust(false)}
-                  className="w-full text-text-dim text-sm underline cursor-pointer hover:text-text"
-                >
-                  Cancel — use system angle
-                </button>
               </div>
             )}
-
-            <LiveTimer startTime={w.analystStartTime} targetSeconds={TIME_TARGETS.analyst} label="Analyst Time" />
-          </div>
-        )}
-
-        {/* Confirmed — angle sent, cycle transitions to Shooter */}
-        {w.analystState === 'confirmed' && (
-          <div className="text-center py-6 space-y-3 fade-in">
-            <p className="text-success text-xl font-semibold">✓ Angle {w.currentAngle}° sent to Shooter</p>
-            <p className="text-text-dim">New cycle started — Shooter reading angle</p>
           </div>
         )}
       </div>
 
-      {/* Shot history */}
-      {recentShots.length > 0 && (
-        <div className="bg-surface rounded-2xl p-4">
-          <h3 className="text-sm font-semibold text-text-dim uppercase tracking-wider mb-3">Shot History</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-text-dim text-xs border-b border-surface-2">
-                  <th className="py-2 text-left">#</th>
-                  <th className="py-2 text-left">Target</th>
-                  <th className="py-2 text-right">Angle</th>
-                  <th className="py-2 text-right">Landing</th>
-                  <th className="py-2 text-center">Result</th>
-                  <th className="py-2 text-right">Cycle</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentShots.map(s => (
-                  <tr key={s.id} className="border-b border-surface-2/50">
-                    <td className="py-2 tabular-nums">{s.id}</td>
-                    <td className="py-2">{s.targetName}</td>
-                    <td className="py-2 text-right tabular-nums">
-                      {s.analystConfirmedAngle}°
-                      {s.analystAdjusted && <span className="text-warning text-xs ml-1">adj</span>}
-                    </td>
-                    <td className="py-2 text-right tabular-nums">{s.landingPosition} cm</td>
-                    <td className="py-2 text-center">
-                      <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                        s.measurerConfirmedHit ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'
-                      }`}>
-                        {s.measurerConfirmedHit ? 'HIT' : 'MISS'}
-                      </span>
-                    </td>
-                    <td className="py-2 text-right tabular-nums">{(s.cycleTime / 1000).toFixed(1)}s</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {/* Buttons */}
+      <div className="grid grid-cols-2 gap-2 p-3">
+        {isSessionComplete ? (
+          <button
+            onClick={() => useStore.getState().resetSession()}
+            className="col-span-2 flex flex-col items-center justify-center gap-1 py-4 rounded-xl font-black text-sm bg-blue-600 text-white border-2 border-blue-800 cursor-pointer shadow-md"
+          >
+            <span className="text-xl">↺</span>
+            <span>RESET SESSION</span>
+          </button>
+        ) : isIdle ? (
+          <button
+            onClick={startFirstCycle}
+            className="col-span-2 flex flex-col items-center justify-center gap-1 py-4 rounded-xl font-black text-sm bg-green-600 text-white border-2 border-green-800 cursor-pointer shadow-md"
+          >
+            <span className="text-xl">▶</span>
+            <span>{cycleCount === 0 ? 'START FIRST CYCLE' : 'START NEW CYCLE'}</span>
+          </button>
+        ) : !showAdjust ? (
+          <>
+            <button
+              onClick={isConfirming ? analystConfirmAngle : undefined}
+              disabled={!isConfirming}
+              className={`
+                flex flex-col items-center justify-center gap-1 py-4
+                rounded-xl font-black text-sm border-2 transition-all select-none
+                ${isConfirming
+                  ? 'bg-green-600 text-white border-green-800 cursor-pointer shadow-md'
+                  : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'}
+              `}
+            >
+              <span className="text-2xl leading-none">✓</span>
+              <span>CONFIRM</span>
+              {isConfirming && <span className="text-xs opacity-80">{w.systemSuggestedAngle}°</span>}
+            </button>
+
+            <button
+              onClick={isConfirming ? () => setShowAdjust(true) : undefined}
+              disabled={!isConfirming}
+              className={`
+                flex flex-col items-center justify-center gap-1 py-4
+                rounded-xl font-black text-sm border-2 transition-all select-none
+                ${isConfirming
+                  ? 'bg-orange-500 text-white border-orange-700 cursor-pointer shadow-md'
+                  : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'}
+              `}
+            >
+              <span className="text-2xl leading-none">✎</span>
+              <span>ADJUST</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              onClick={() => analystAdjustAngle(adjustedAngle)}
+              className="flex flex-col items-center justify-center gap-1 py-4 rounded-xl font-black text-sm bg-orange-500 text-white border-2 border-orange-700 cursor-pointer shadow-md"
+            >
+              <span className="text-2xl leading-none">📤</span>
+              <span>SEND {adjustedAngle}°</span>
+            </button>
+            <button
+              onClick={() => setShowAdjust(false)}
+              className="flex flex-col items-center justify-center gap-1 py-4 rounded-xl font-black text-sm bg-gray-200 text-gray-800 border-2 border-gray-400 cursor-pointer hover:bg-gray-300"
+            >
+              <span className="text-2xl leading-none">✕</span>
+              <span>CANCEL</span>
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

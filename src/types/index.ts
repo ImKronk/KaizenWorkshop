@@ -51,6 +51,7 @@ export type CyclePhase =
   | 'measurer_confirm'   // Measurer confirming hit
   | 'system_calculating' // System calculating angle
   | 'analyst_confirm'    // Analyst confirming angle
+  | 'waiting_fetcher'    // Analyst done, waiting for Fetcher to deliver ball
   | 'cycle_complete'     // Angle displayed to Shooter → ready for next
   | 'session_complete';  // All targets hit → experience finished
 

@@ -79,22 +79,15 @@ function App() {
         {view === 'dashboard' ? (
           <DashboardScreen />
         ) : (
-          <div className="p-3 grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-            {/* Left column: Shooter, Measurer, Analyst stacked */}
-            <div className="space-y-3">
-              <div className="bg-surface/50 rounded-2xl border border-surface-2 overflow-hidden">
-                <ShooterScreen />
-              </div>
-              <div className="bg-surface/50 rounded-2xl border border-surface-2 overflow-hidden">
-                <MeasurerScreen />
-              </div>
-              <div className="bg-surface/50 rounded-2xl border border-surface-2 overflow-hidden">
-                <AnalystScreen />
-              </div>
+          <div className="flex flex-col">
+            {/* Top row: 3 equal square blocks */}
+            <div className="grid grid-cols-3 gap-6 px-6 pt-6 justify-items-center">
+              <div className="aspect-square max-h-[350px] w-full max-w-[350px]"><AnalystScreen /></div>
+              <div className="aspect-square max-h-[350px] w-full max-w-[350px]"><ShooterScreen /></div>
+              <div className="aspect-square max-h-[350px] w-full max-w-[350px]"><MeasurerScreen /></div>
             </div>
-
-            {/* Right column: Manager */}
-            <div className="bg-surface/50 rounded-2xl border border-surface-2 overflow-hidden">
+            {/* Bottom: Manager full width rectangle */}
+            <div className="mx-6 mt-3 mb-2">
               <ManagerScreen />
             </div>
           </div>

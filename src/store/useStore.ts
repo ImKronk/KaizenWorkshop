@@ -206,14 +206,21 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   fetcherGiveBall: () => {
-    set(s => ({
-      workflow: {
-        ...s.workflow,
-        fetcherState: 'delivered',
-        // If Shooter is waiting for ball, unblock them now
-        shooterState: s.workflow.shooterState === 'waiting_ball' ? 'placing_ball' : s.workflow.shooterState,
-      },
-    }));
+    set(s => {
+      const w = s.workflow;
+      const wasWaiting = w.cyclePhase === 'waiting_fetcher';
+      return {
+        workflow: {
+          ...w,
+          fetcherState: 'delivered',
+          // If Shooter is waiting for ball, unblock them now
+          shooterState: w.shooterState === 'waiting_ball' ? 'placing_ball' : w.shooterState,
+          // If cycle was waiting on Fetcher, transition to shooter_loading
+          cyclePhase: wasWaiting ? 'shooter_loading' as CyclePhase : w.cyclePhase,
+          shooterStartTime: wasWaiting ? Date.now() : w.shooterStartTime,
+        },
+      };
+    });
   },
 
   // ============================================================
@@ -401,12 +408,11 @@ export const useStore = create<AppState>((set, get) => ({
         cycleCount: state.cycleCount + 1,
         workflow: {
           ...w,
-          // CYCLE COMPLETE: angle displayed to Shooter for next cycle
-          cyclePhase: 'shooter_loading' as CyclePhase,
+          // If Fetcher hasn't delivered yet, wait for them before starting next cycle
+          cyclePhase: (w.fetcherState === 'delivered' ? 'shooter_loading' : 'waiting_fetcher') as CyclePhase,
           analystState: 'confirmed',
           analystFinalAngle: finalAngle,
           currentAngle: finalAngle,
-          // Shooter sees new angle → starts next cycle
           shooterState: w.fetcherState === 'delivered' ? 'placing_ball' : 'waiting_ball',
           systemState: 'idle',
           measurerState: 'waiting',
